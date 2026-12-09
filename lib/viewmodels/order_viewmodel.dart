@@ -21,6 +21,7 @@ class OrderViewModel extends ChangeNotifier {
   String get selectedStatus => _selectedStatus;
   String get searchQuery => _searchQuery;
   OrderModel? get selectedOrder => _selectedOrder;
+  List<OrderModel> get orders => _orders;
 
   final List<String> statusTabs = [
     'Semua',
