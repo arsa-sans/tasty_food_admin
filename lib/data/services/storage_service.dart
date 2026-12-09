@@ -4,7 +4,6 @@ import '../models/user_model.dart';
 import '../../core/constants/api_constants.dart';
 
 class StorageService {
-  static const String _keyBaseUrl = 'base_url';
   static const String _keyToken = 'auth_token';
   static const String _keyUser = 'user_data';
   static const String _keyIsLoggedIn = 'is_logged_in';
@@ -18,21 +17,9 @@ class StorageService {
     return StorageService(prefs);
   }
 
-  // Base URL
+  // Base URL locked to live CyberWarrior server
   String getBaseUrl() {
-    final stored = _prefs.getString(_keyBaseUrl);
-    if (stored == null || stored.isEmpty || stored.contains('tastyfood.my.id')) {
-      return ApiConstants.defaultBaseUrl;
-    }
-    return stored;
-  }
-
-  Future<bool> setBaseUrl(String url) async {
-    String cleanUrl = url.trim();
-    if (cleanUrl.endsWith('/')) {
-      cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
-    }
-    return _prefs.setString(_keyBaseUrl, cleanUrl);
+    return ApiConstants.defaultBaseUrl;
   }
 
   // Token
