@@ -54,11 +54,6 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateBaseUrl(String newUrl) async {
-    await _storageService.setBaseUrl(newUrl);
-    notifyListeners();
-  }
-
   void clearError() {
     _errorMessage = null;
     notifyListeners();
