@@ -16,6 +16,7 @@ class BeritaViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   String get statusFilter => _statusFilter;
+  List<BeritaModel> get beritas => _beritas;
 
   List<BeritaModel> get filteredBeritas {
     if (_statusFilter == 'Semua') return _beritas;
