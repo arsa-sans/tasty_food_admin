@@ -2,18 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/dashboard_chart_data.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/animated_pressable.dart';
 import '../../core/widgets/app_cached_image.dart';
 import '../../core/widgets/circular_target_gauge.dart';
+import '../../core/widgets/dataset_analytics_card.dart';
 import '../../core/widgets/pulsing_badge.dart';
 import '../../core/widgets/staggered_entrance.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/shimmer_loading.dart';
+import '../../viewmodels/berita_viewmodel.dart';
 import '../../viewmodels/dashboard_viewmodel.dart';
+import '../../viewmodels/galeri_viewmodel.dart';
+import '../../viewmodels/message_viewmodel.dart';
 import '../../viewmodels/order_viewmodel.dart';
 import '../../viewmodels/menu_viewmodel.dart';
 import '../../data/models/order_model.dart';
+import '../berita/berita_list_view.dart';
+import '../galeri/galeri_list_view.dart';
 import '../orders/order_detail_view.dart';
 import '../orders/order_list_view.dart';
 import '../menu/menu_list_view.dart';
@@ -22,7 +29,9 @@ import '../messages/message_detail_view.dart';
 import '../messages/message_list_view.dart';
 
 class DashboardView extends StatefulWidget {
-  const DashboardView({super.key});
+  final void Function(int tabIndex)? onNavigateTab;
+
+  const DashboardView({super.key, this.onNavigateTab});
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -31,14 +40,41 @@ class DashboardView extends StatefulWidget {
 class _DashboardViewState extends State<DashboardView> {
   bool _isStoreOpen = true;
   String _selectedQueueFilter = 'semua';
+  String _selectedAnalyticsFilter = 'semua';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<DashboardViewModel>().fetchDashboardStats();
-      context.read<MenuViewModel>().fetchMenus();
+      _refreshAllData();
     });
+  }
+
+  Future<void> _refreshAllData() async {
+    await Future.wait([
+      context.read<DashboardViewModel>().fetchDashboardStats(),
+      context.read<MenuViewModel>().fetchMenus(),
+      context.read<GaleriViewModel>().fetchGaleris(),
+      context.read<BeritaViewModel>().fetchBeritas(),
+      context.read<MessageViewModel>().fetchMessages(),
+      context.read<OrderViewModel>().fetchOrders(),
+    ]);
+  }
+
+  void _openModule(int tabIndex, String title, Widget Function() builder) {
+    if (widget.onNavigateTab != null) {
+      widget.onNavigateTab!(tabIndex);
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: builder(),
+        ),
+      ),
+    );
   }
 
   void _toggleStoreStatus() {
@@ -98,6 +134,10 @@ class _DashboardViewState extends State<DashboardView> {
   Widget build(BuildContext context) {
     final dashVm = context.watch<DashboardViewModel>();
     final menuVm = context.watch<MenuViewModel>();
+    final galeriVm = context.watch<GaleriViewModel>();
+    final beritaVm = context.watch<BeritaViewModel>();
+    final messageVm = context.watch<MessageViewModel>();
+    final orderVm = context.watch<OrderViewModel>();
     final stats = dashVm.stats;
 
     if (dashVm.isLoading) {
@@ -106,24 +146,21 @@ class _DashboardViewState extends State<DashboardView> {
 
     return RefreshIndicator(
       color: AppColors.primary,
-      onRefresh: () async {
-        await dashVm.fetchDashboardStats();
-        await menuVm.fetchMenus();
-      },
+      onRefresh: _refreshAllData,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Restaurant Operational Status Bar & Interactive Toggle
+            // Operational Status Bar & Interactive Store Switcher
             StaggeredEntrance(
               index: 0,
               child: _buildOperationalStatusBar(),
             ),
             const SizedBox(height: 12),
 
-            // 2. Live Incoming Orders Ticker Pill
+            // Live Incoming Orders Ticker Pill
             if (stats.unconfirmedOrdersCount > 0) ...[
               StaggeredEntrance(
                 index: 1,
@@ -132,7 +169,7 @@ class _DashboardViewState extends State<DashboardView> {
               const SizedBox(height: 12),
             ],
 
-            // 3. Floating Customer Inquiries Alert Banner
+            // Floating Customer Inquiries Alert Banner
             if (stats.unreadMessagesCount > 0) ...[
               StaggeredEntrance(
                 index: 2,
@@ -141,34 +178,227 @@ class _DashboardViewState extends State<DashboardView> {
               const SizedBox(height: 14),
             ],
 
-            // 4. Daily Performance & Revenue Hero Card (Stitch Circular Target Gauge)
+            // Daily Performance & Revenue Hero Card
             StaggeredEntrance(
               index: 3,
               child: _buildRevenuePerformanceHero(stats),
             ),
             const SizedBox(height: 22),
 
-            // 5. Live Kitchen Order Queue Slider (Horizontal Kanban Tickets)
+            // Line & Donut Charts for Menu Makanan, Galeri, Berita, Kontak, and Pesanan
             StaggeredEntrance(
               index: 4,
+              child: _buildAnalyticsChartsSection(
+                menuVm: menuVm,
+                galeriVm: galeriVm,
+                beritaVm: beritaVm,
+                messageVm: messageVm,
+                orderVm: orderVm,
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Live Kitchen Order Queue Slider
+            StaggeredEntrance(
+              index: 5,
               child: _buildKitchenLiveQueueSection(stats.latestOrders),
             ),
             const SizedBox(height: 24),
 
-            // 6. Food Menu Quick Inventory & Stock Manager
+            // Food Menu Quick Inventory & Stock Manager
             StaggeredEntrance(
-              index: 5,
+              index: 6,
               child: _buildQuickInventorySection(menuVm),
             ),
             const SizedBox(height: 24),
 
-            // 7. Recent Customer Inquiries List
+            // Recent Customer Inquiries List
             StaggeredEntrance(
-              index: 6,
+              index: 7,
               child: _buildRecentCustomerInquiries(stats),
             ),
             const SizedBox(height: 40),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnalyticsChartsSection({
+    required MenuViewModel menuVm,
+    required GaleriViewModel galeriVm,
+    required BeritaViewModel beritaVm,
+    required MessageViewModel messageVm,
+    required OrderViewModel orderVm,
+  }) {
+    final menuCharts = DashboardChartBuilder.buildMenuCharts(menuVm.menus);
+    final galeriCharts = DashboardChartBuilder.buildGaleriCharts(galeriVm.galeris);
+    final beritaCharts = DashboardChartBuilder.buildBeritaCharts(beritaVm.beritas);
+    final kontakCharts = DashboardChartBuilder.buildKontakCharts(messageVm.messages);
+    final pesananCharts = DashboardChartBuilder.buildPesananCharts(orderVm.orders);
+
+    final availableMenuCount = menuVm.menus.where((m) => m.isTersedia).length;
+    final publishedBeritaCount = beritaVm.beritas.where((b) => b.isPublished).length;
+
+    final datasetWidgets = <String, Widget>{
+      'menu': DatasetAnalyticsCard(
+        key: const ValueKey('analytics_menu'),
+        title: 'Menu Makanan',
+        summaryBadge: '${menuVm.menus.length} menu terdaftar ($availableMenuCount tersedia)',
+        icon: Icons.restaurant_menu_rounded,
+        iconColor: const Color(0xFFEA580C),
+        charts: menuCharts,
+        isLoading: menuVm.isLoading,
+        errorMessage: menuVm.errorMessage,
+        onRetry: menuVm.fetchMenus,
+        actionLabel: 'Kelola Menu',
+        onActionTap: () => _openModule(2, 'Menu Makanan', () => const MenuListView()),
+      ),
+      'galeri': DatasetAnalyticsCard(
+        key: const ValueKey('analytics_galeri'),
+        title: 'Galeri Restoran',
+        summaryBadge: '${galeriVm.galeris.length} foto dokumentasi',
+        icon: Icons.photo_library_rounded,
+        iconColor: const Color(0xFF0369A1),
+        charts: galeriCharts,
+        isLoading: galeriVm.isLoading,
+        errorMessage: galeriVm.errorMessage,
+        onRetry: galeriVm.fetchGaleris,
+        actionLabel: 'Kelola Galeri',
+        onActionTap: () => _openModule(5, 'Galeri Restoran', () => const GaleriListView()),
+      ),
+      'berita': DatasetAnalyticsCard(
+        key: const ValueKey('analytics_berita'),
+        title: 'Berita Kuliner',
+        summaryBadge: '${beritaVm.beritas.length} artikel ($publishedBeritaCount terbit)',
+        icon: Icons.newspaper_rounded,
+        iconColor: const Color(0xFF047857),
+        charts: beritaCharts,
+        isLoading: beritaVm.isLoading,
+        errorMessage: beritaVm.errorMessage,
+        onRetry: beritaVm.fetchBeritas,
+        actionLabel: 'Kelola Berita',
+        onActionTap: () => _openModule(4, 'Berita Kuliner', () => const BeritaListView()),
+      ),
+      'kontak': DatasetAnalyticsCard(
+        key: const ValueKey('analytics_kontak'),
+        title: 'Pesan Kontak',
+        summaryBadge: '${messageVm.messages.length} pesan (${messageVm.unreadCount} belum dibaca)',
+        icon: Icons.mail_rounded,
+        iconColor: const Color(0xFF7E22CE),
+        charts: kontakCharts,
+        isLoading: messageVm.isLoading,
+        errorMessage: messageVm.errorMessage,
+        onRetry: messageVm.fetchMessages,
+        actionLabel: 'Buka Kontak',
+        onActionTap: () => _openModule(6, 'Pesan Masuk', () => const MessageListView()),
+      ),
+      'pesanan': DatasetAnalyticsCard(
+        key: const ValueKey('analytics_pesanan'),
+        title: 'Pesanan Pelanggan',
+        summaryBadge: '${orderVm.orders.length} transaksi pesanan',
+        icon: Icons.receipt_long_rounded,
+        iconColor: AppColors.primaryDark,
+        charts: pesananCharts,
+        isLoading: orderVm.isLoading,
+        errorMessage: orderVm.errorMessage,
+        onRetry: orderVm.fetchOrders,
+        actionLabel: 'Kelola Pesanan',
+        onActionTap: () => _openModule(1, 'Pesanan Pelanggan', () => const OrderListView()),
+      ),
+    };
+
+    final visibleKeys = _selectedAnalyticsFilter == 'semua'
+        ? const ['menu', 'galeri', 'berita', 'kontak', 'pesanan']
+        : [_selectedAnalyticsFilter];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Analitik Data & Grafik',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Line chart dan donut chart untuk Menu, Galeri, Berita, Kontak, dan Pesanan',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _analyticsFilterChip('semua', 'Semua (5)'),
+            _analyticsFilterChip('menu', 'Menu Makanan'),
+            _analyticsFilterChip('galeri', 'Galeri'),
+            _analyticsFilterChip('berita', 'Berita'),
+            _analyticsFilterChip('kontak', 'Kontak'),
+            _analyticsFilterChip('pesanan', 'Pesanan'),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Column(
+          children: visibleKeys.asMap().entries.map((entry) {
+            final isLast = entry.key == visibleKeys.length - 1;
+            return Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
+              child: datasetWidgets[entry.value]!,
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _analyticsFilterChip(String key, String label) {
+    final isSelected = _selectedAnalyticsFilter == key;
+    return AnimatedPressable(
+      onTap: () {
+        setState(() {
+          _selectedAnalyticsFilter = key;
+        });
+      },
+      borderRadius: BorderRadius.circular(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.secondary : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isSelected ? AppColors.secondary : AppColors.border,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+              color: isSelected ? Colors.white : const Color(0xFF475569),
+            ),
+          ),
         ),
       ),
     );
@@ -192,11 +422,10 @@ class _DashboardViewState extends State<DashboardView> {
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // Outlet info
-              Row(
+          LayoutBuilder(
+            builder: (context, headerConstraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(10) / 10.0;
+              final outletInfo = Row(
                 children: [
                   Container(
                     width: 40,
@@ -216,33 +445,38 @@ class _DashboardViewState extends State<DashboardView> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'Outlet Utama Cianjur',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Outlet Utama Cianjur',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      Text(
-                        'Tasty Food Bistro',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                          letterSpacing: -0.2,
+                        Text(
+                          'Tasty Food Bistro',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                            letterSpacing: -0.2,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
-              ),
+              );
 
-              // Interactive Store Status Toggle Pill
-              AnimatedPressable(
+              final storeToggle = AnimatedPressable(
                 onTap: _toggleStoreStatus,
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
@@ -273,12 +507,16 @@ class _DashboardViewState extends State<DashboardView> {
                           ),
                         ),
                       const SizedBox(width: 6),
-                      Text(
-                        _isStoreOpen ? 'Toko Buka' : 'Toko Jeda',
-                        style: TextStyle(
-                          color: _isStoreOpen ? const Color(0xFF047857) : AppColors.textSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                      Flexible(
+                        child: Text(
+                          _isStoreOpen ? 'Toko Buka' : 'Toko Jeda',
+                          style: TextStyle(
+                            color: _isStoreOpen ? const Color(0xFF047857) : AppColors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -290,38 +528,71 @@ class _DashboardViewState extends State<DashboardView> {
                     ],
                   ),
                 ),
-              ),
-            ],
+              );
+
+              if (headerConstraints.maxWidth < 290 && textScale > 1.25) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    outletInfo,
+                    const SizedBox(height: 10),
+                    storeToggle,
+                  ],
+                );
+              }
+
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(child: outletInfo),
+                  const SizedBox(width: 8),
+                  storeToggle,
+                ],
+              );
+            },
           ),
           const SizedBox(height: 10),
 
           // Operational hours & Cloud Sync strip
           Container(
+            width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runSpacing: 6,
+              spacing: 12,
               children: const [
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.schedule_rounded, size: 14, color: AppColors.primary),
                     SizedBox(width: 6),
-                    Text(
-                      'Jam Ops: 09:00 - 22:00 WIB',
-                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                    Flexible(
+                      child: Text(
+                        'Jam Ops: 09:00 - 22:00 WIB',
+                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.wifi_tethering_rounded, size: 14, color: AppColors.success),
                     SizedBox(width: 6),
-                    Text(
-                      'Cloud Sync Aktif',
-                      style: TextStyle(fontSize: 11, color: AppColors.successDark, fontWeight: FontWeight.w700),
+                    Flexible(
+                      child: Text(
+                        'Cloud Sync Aktif',
+                        style: TextStyle(fontSize: 11, color: AppColors.successDark, fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
@@ -336,12 +607,7 @@ class _DashboardViewState extends State<DashboardView> {
   // SECTION 2: Live Incoming Orders Ticker Pill
   Widget _buildIncomingTickerPill(int unconfirmedCount) {
     return AnimatedPressable(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const OrderListView()),
-        );
-      },
+      onTap: () => _openModule(1, 'Pesanan Pelanggan', () => const OrderListView()),
       borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -357,10 +623,10 @@ class _DashboardViewState extends State<DashboardView> {
             ),
           ],
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
+        child: LayoutBuilder(
+          builder: (context, tickerConstraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(10) / 10.0;
+            final leftNotice = Row(
               children: [
                 Container(
                   width: 28,
@@ -374,17 +640,22 @@ class _DashboardViewState extends State<DashboardView> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text(
-                  '$unconfirmedCount pesanan baru masuk dapur!',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFFC2410C),
+                Expanded(
+                  child: Text(
+                    '$unconfirmedCount pesanan baru masuk dapur!',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFC2410C),
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
-            ),
-            Container(
+            );
+
+            final ctaPill = Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -394,16 +665,39 @@ class _DashboardViewState extends State<DashboardView> {
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'Buka Antrean',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.primary),
+                  Flexible(
+                    child: Text(
+                      'Buka Antrean',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.primaryDark),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   SizedBox(width: 4),
-                  Icon(Icons.arrow_forward_rounded, size: 12, color: AppColors.primary),
+                  Icon(Icons.arrow_forward_rounded, size: 12, color: AppColors.primaryDark),
                 ],
               ),
-            ),
-          ],
+            );
+
+            if (tickerConstraints.maxWidth < 290 && textScale > 1.25) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  leftNotice,
+                  const SizedBox(height: 8),
+                  ctaPill,
+                ],
+              );
+            }
+
+            return Row(
+              children: [
+                Expanded(child: leftNotice),
+                const SizedBox(width: 8),
+                ctaPill,
+              ],
+            );
+          },
         ),
       ),
     );
@@ -418,12 +712,7 @@ class _DashboardViewState extends State<DashboardView> {
     }
 
     return AnimatedPressable(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const MessageListView()),
-        );
-      },
+      onTap: () => _openModule(6, 'Pesan Masuk', () => const MessageListView()),
       borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -456,12 +745,16 @@ class _DashboardViewState extends State<DashboardView> {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        '$unreadCount Pesan Belum Dibaca',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
+                      Flexible(
+                        child: Text(
+                          '$unreadCount Pesan Belum Dibaca',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -529,30 +822,38 @@ class _DashboardViewState extends State<DashboardView> {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text(
-                    'KINERJA OPERASIONAL HARI INI',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                      color: AppColors.primary,
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'KINERJA OPERASIONAL HARI INI',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: AppColors.primaryDark,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Ringkasan Pesanan & Dapur',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
+                    SizedBox(height: 2),
+                    Text(
+                      'Ringkasan Pesanan & Dapur',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               AnimatedPressable(
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -587,104 +888,124 @@ class _DashboardViewState extends State<DashboardView> {
           const SizedBox(height: 16),
 
           // Gauge & KPI Split
-          Row(
-            children: [
-              // Circular Target Gauge
-              CircularTargetGauge(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(10) / 10.0;
+              final stackVertically =
+                  constraints.maxWidth < 290 || (textScale > 1.3 && constraints.maxWidth < 360);
+
+              final gaugeWidget = CircularTargetGauge(
                 percentage: progress,
                 size: 96,
                 strokeWidth: 9,
                 progressColor: AppColors.primary,
                 centerLabel: '$percentage%',
                 centerSublabel: 'Target',
-              ),
-              const SizedBox(width: 16),
+              );
 
-              // KPI Stats Tiles
-              Expanded(
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Total Tiket', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '$dailyOrders Pesanan',
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
+              final kpiTiles = Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Total Tiket', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+                              const SizedBox(height: 2),
+                              Text(
+                                '$dailyOrders Pesanan',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Menu Aktif', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${stats.totalMenu} Hidangan',
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.successDark),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.border),
                           ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Menu Aktif', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${stats.totalMenu} Hidangan',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.successDark),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      runSpacing: 4,
+                      spacing: 8,
+                      children: const [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.trending_up_rounded, size: 14, color: AppColors.successDark),
+                            SizedBox(width: 4),
+                            Text('Pertumbuhan', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                          ],
+                        ),
+                        Text(
+                          '+14.8% vs Kemarin',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.successDark),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: const [
-                          Row(
-                            children: [
-                              Icon(Icons.trending_up_rounded, size: 14, color: AppColors.success),
-                              SizedBox(width: 4),
-                              Text('Pertumbuhan', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                            ],
-                          ),
-                          Text(
-                            '+14.8% vs Kemarin',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.success),
-                          ),
-                        ],
-                      ),
-                    ),
+                  ),
+                ],
+              );
+
+              if (stackVertically) {
+                return Column(
+                  children: [
+                    Center(child: gaugeWidget),
+                    const SizedBox(height: 12),
+                    kpiTiles,
                   ],
-                ),
-              ),
-            ],
+                );
+              }
+
+              return Row(
+                children: [
+                  gaugeWidget,
+                  const SizedBox(width: 16),
+                  Expanded(child: kpiTiles),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -705,20 +1026,24 @@ class _DashboardViewState extends State<DashboardView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
+        LayoutBuilder(
+          builder: (context, queueHeaderConstraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(10) / 10.0;
+            final leftHeader = Row(
               children: [
                 const PulsingDot(color: AppColors.primary, size: 7),
                 const SizedBox(width: 8),
-                const Text(
-                  'Kitchen Live Queue',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                    letterSpacing: -0.3,
+                const Flexible(
+                  child: Text(
+                    'Kitchen Live Queue',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                      letterSpacing: -0.3,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -734,23 +1059,38 @@ class _DashboardViewState extends State<DashboardView> {
                   ),
                 ),
               ],
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const OrderListView()),
-                );
-              },
+            );
+
+            final seeAllButton = TextButton(
+              onPressed: () => _openModule(1, 'Pesanan Pelanggan', () => const OrderListView()),
               child: const Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('Lihat Semua', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                  Text('Lihat Semua', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
                   SizedBox(width: 4),
-                  Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppColors.primary),
+                  Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppColors.primaryDark),
                 ],
               ),
-            ),
-          ],
+            );
+
+            if (queueHeaderConstraints.maxWidth < 300 && textScale > 1.25) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  leftHeader,
+                  Align(alignment: Alignment.centerRight, child: seeAllButton),
+                ],
+              );
+            }
+
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(child: leftHeader),
+                seeAllButton,
+              ],
+            );
+          },
         ),
         const SizedBox(height: 8),
 
@@ -790,7 +1130,7 @@ class _DashboardViewState extends State<DashboardView> {
           )
         else
           SizedBox(
-            height: 295,
+            height: 318 * (MediaQuery.textScalerOf(context).scale(10) / 10.0).clamp(1.0, 1.5),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: filteredOrders.length,
@@ -861,60 +1201,63 @@ class _DashboardViewState extends State<DashboardView> {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           // Top Ticket Header
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      order.orderCode,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.secondary,
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          order.orderCode,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.secondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    icon: const Icon(Icons.copy_rounded, size: 13, color: AppColors.textMuted),
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: order.orderCode));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Kode disalin'), duration: Duration(seconds: 1)),
-                      );
-                    },
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: const Icon(Icons.copy_rounded, size: 13, color: AppColors.textMuted),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: order.orderCode));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Kode disalin'), duration: Duration(seconds: 1)),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
-              Row(
-                children: [
-                  Text(
-                    timeStr,
-                    style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-                  ),
-                  const SizedBox(width: 6),
-                  StatusBadge(status: order.status),
-                ],
+              const SizedBox(width: 6),
+              Text(
+                timeStr,
+                style: const TextStyle(fontSize: 10, color: Color(0xFF475569)),
               ),
+              const SizedBox(width: 6),
+              Flexible(child: StatusBadge(status: order.status)),
             ],
           ),
 
           // Customer info snippet
+          const SizedBox(height: 10),
           Row(
             children: [
               CircleAvatar(
@@ -938,6 +1281,7 @@ class _DashboardViewState extends State<DashboardView> {
           ),
 
           // Items preview container
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
@@ -987,7 +1331,8 @@ class _DashboardViewState extends State<DashboardView> {
           ),
 
           // Customer Note if any
-          if (order.catatan != null && order.catatan!.isNotEmpty)
+          if (order.catatan != null && order.catatan!.isNotEmpty) ...[
+            const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -1009,23 +1354,35 @@ class _DashboardViewState extends State<DashboardView> {
                 ],
               ),
             ),
+          ],
 
           // Total Price & Type
+          const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                order.tipePembayaran == 'cash' ? 'Tunai (COD)' : 'QRIS / Bank',
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+              Flexible(
+                child: Text(
+                  order.tipePembayaran == 'cash' ? 'Tunai (COD)' : 'QRIS / Bank',
+                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              Text(
-                order.formattedTotal,
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  order.formattedTotal,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primaryDark),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
 
           // Action Button Row
+          const SizedBox(height: 10),
           if (isPending)
             Row(
               children: [
@@ -1074,7 +1431,14 @@ class _DashboardViewState extends State<DashboardView> {
                         children: [
                           Icon(Icons.soup_kitchen_rounded, size: 14, color: Colors.white),
                           SizedBox(width: 4),
-                          Text('Terima & Masak', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+                          Flexible(
+                            child: Text(
+                              'Terima & Masak',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1100,7 +1464,14 @@ class _DashboardViewState extends State<DashboardView> {
                   children: [
                     Icon(Icons.check_circle_rounded, size: 14, color: Color(0xFF047857)),
                     SizedBox(width: 4),
-                    Text('Tandai Siap Saji', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF047857))),
+                    Flexible(
+                      child: Text(
+                        'Tandai Siap Saji',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF047857)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1125,7 +1496,8 @@ class _DashboardViewState extends State<DashboardView> {
                 child: const Text('Lihat Detail Tiket', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1137,12 +1509,12 @@ class _DashboardViewState extends State<DashboardView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
+        LayoutBuilder(
+          builder: (context, invConstraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(10) / 10.0;
+            const titleCol = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
                   'Stok & Ketersediaan Menu',
                   style: TextStyle(
@@ -1151,19 +1523,26 @@ class _DashboardViewState extends State<DashboardView> {
                     color: AppColors.textPrimary,
                     letterSpacing: -0.3,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 SizedBox(height: 2),
                 Text(
                   'Kelola stok langsung saat jam sibuk dapur',
                   style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
-            ),
-            Row(
+            );
+
+            final actionsRow = Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.end,
               children: [
                 IconButton(
                   tooltip: 'Tambah Menu',
-                  icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primary, size: 20),
+                  icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primaryDark, size: 20),
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -1172,20 +1551,35 @@ class _DashboardViewState extends State<DashboardView> {
                   },
                 ),
                 TextButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const MenuListView()),
-                    );
-                  },
+                  onPressed: () => _openModule(2, 'Menu Makanan', () => const MenuListView()),
                   child: const Text(
                     'Katalog Penuh',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryDark),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
-            ),
-          ],
+            );
+
+            if (invConstraints.maxWidth < 300 && textScale > 1.25) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  titleCol,
+                  Align(alignment: Alignment.centerRight, child: actionsRow),
+                ],
+              );
+            }
+
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Expanded(child: titleCol),
+                actionsRow,
+              ],
+            );
+          },
         ),
         const SizedBox(height: 10),
 
@@ -1239,9 +1633,13 @@ class _DashboardViewState extends State<DashboardView> {
                           const SizedBox(height: 2),
                           Row(
                             children: [
-                              Text(
-                                menu.formattedHarga,
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primary),
+                              Flexible(
+                                child: Text(
+                                  menu.formattedHarga,
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primaryDark),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                               const SizedBox(width: 8),
                               Container(
@@ -1294,23 +1692,22 @@ class _DashboardViewState extends State<DashboardView> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Pertanyaan Pelanggan',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-                letterSpacing: -0.3,
+            const Expanded(
+              child: Text(
+                'Pertanyaan Pelanggan',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.3,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
             TextButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MessageListView()),
-                );
-              },
-              child: const Text('Buka Pesan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary)),
+              onPressed: () => _openModule(6, 'Pesan Masuk', () => const MessageListView()),
+              child: const Text('Buka Pesan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
             ),
           ],
         ),
