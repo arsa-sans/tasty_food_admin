@@ -5,9 +5,6 @@ import '../../core/utils/responsive.dart';
 import '../../core/widgets/animated_pressable.dart';
 import '../../core/widgets/pulsing_badge.dart';
 import '../../viewmodels/message_viewmodel.dart';
-import '../../viewmodels/order_viewmodel.dart';
-import '../../viewmodels/dashboard_viewmodel.dart';
-import '../../viewmodels/menu_viewmodel.dart';
 import 'dashboard/dashboard_view.dart';
 import 'orders/order_list_view.dart';
 import 'menu/menu_list_view.dart';
@@ -53,7 +50,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     }
     switch (index) {
       case 0:
-        return const DashboardView();
+        return DashboardView(onNavigateTab: _onSelectTab);
       case 1:
         return const OrderListView();
       case 2:
@@ -71,29 +68,6 @@ class _MainNavigationViewState extends State<MainNavigationView> {
       default:
         return const SizedBox.shrink();
     }
-  }
-
-  void _refreshCurrentTab() {
-    switch (_selectedIndex) {
-      case 0:
-        context.read<DashboardViewModel>().fetchDashboardStats();
-        break;
-      case 1:
-        context.read<OrderViewModel>().fetchOrders();
-        break;
-      case 2:
-        context.read<MenuViewModel>().fetchMenus();
-        break;
-      case 6:
-        context.read<MessageViewModel>().fetchMessages();
-        break;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Memperbarui data...'),
-        duration: Duration(milliseconds: 900),
-      ),
-    );
   }
 
   @override
@@ -279,11 +253,6 @@ class _MainNavigationViewState extends State<MainNavigationView> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Segarkan Data',
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary, size: 22),
-            onPressed: _refreshCurrentTab,
-          ),
-          IconButton(
             tooltip: 'Pesan Masuk',
             icon: Badge(
               isLabelVisible: unreadMessages > 0,
@@ -413,7 +382,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
                     padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     child: Divider(height: 1, color: AppColors.border),
                   ),
-                  _drawerItem(7, Icons.settings_rounded, 'Pengaturan Server', 'URL API & preferensi'),
+                  _drawerItem(7, Icons.settings_rounded, 'Pengaturan Sistem', 'Profil & informasi aplikasi'),
                 ],
               ),
             ),
