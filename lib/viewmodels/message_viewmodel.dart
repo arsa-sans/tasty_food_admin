@@ -16,6 +16,7 @@ class MessageViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   bool get onlyUnread => _onlyUnread;
+  List<MessageModel> get messages => _messages;
 
   int get unreadCount => _messages.where((m) => m.isUnread).length;
 
