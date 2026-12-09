@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/widgets/animated_pressable.dart';
 import '../../core/widgets/custom_button.dart';
 import '../../core/widgets/custom_text_field.dart';
 import '../../core/widgets/staggered_entrance.dart';
@@ -50,73 +49,6 @@ class _LoginViewState extends State<LoginView> {
         ),
       );
     }
-  }
-
-  void _showServerConfigDialog() {
-    final authVm = context.read<AuthViewModel>();
-    final serverController = TextEditingController(text: authVm.baseUrl);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Pengaturan Alamat Server'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Masukkan alamat domain hosting website Laravel atau IP lokal untuk terhubung:',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: serverController,
-              decoration: const InputDecoration(
-                labelText: 'Base URL Server',
-                hintText: 'https://domain-anda.com atau http://10.0.2.2:8000',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              children: [
-                ActionChip(
-                  label: const Text('Emulator (10.0.2.2:8000)'),
-                  onPressed: () {
-                    serverController.text = 'http://10.0.2.2:8000';
-                  },
-                ),
-                ActionChip(
-                  label: const Text('Live Website CyberWarrior'),
-                  onPressed: () {
-                    serverController.text = 'https://arsa.1-cianjur.26.cyberwarrior.co.id';
-                  },
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              authVm.updateBaseUrl(serverController.text.trim());
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Server diperbarui ke: ${serverController.text.trim()}'),
-                  backgroundColor: AppColors.success,
-                ),
-              );
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -246,36 +178,6 @@ class _LoginViewState extends State<LoginView> {
                             onPressed: _handleLogin,
                           ),
                           const SizedBox(height: 16),
-
-                          // Server Setting Shortcut
-                          AnimatedPressable(
-                            onTap: _showServerConfigDialog,
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.dns_outlined, size: 16, color: AppColors.textSecondary),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Atur Alamat Server / Hosting',
-                                    style: TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
 
                           // Current Server Indicator
                           Center(
