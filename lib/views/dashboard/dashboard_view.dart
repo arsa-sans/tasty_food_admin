@@ -348,8 +348,7 @@ class _DashboardViewState extends State<DashboardView> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            _analyticsFilterChip('semua', 'Semua (5)'),
-            _analyticsFilterChip('menu', 'Menu Makanan'),
+            _analyticsFilterChip('menu', 'Menu'),
             _analyticsFilterChip('galeri', 'Galeri'),
             _analyticsFilterChip('berita', 'Berita'),
             _analyticsFilterChip('kontak', 'Kontak'),
